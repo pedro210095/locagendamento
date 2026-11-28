@@ -600,3 +600,51 @@ body.dark-theme .pill-btn.active { background: var(--primary); color: white; bor
     color: white;
     font-weight: 500;
 }
+
+/* ================== AVISO SUTIL (TOAST) ================== */
+.toast-notificacao {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px;
+    border-radius: 10px;
+    background: var(--card-bg);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--primary);
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+    font-size: 0.9rem;
+    font-weight: 500;
+    max-width: calc(100vw - 32px);
+    opacity: 0;
+    transform: translateY(-12px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    pointer-events: none;
+}
+
+.toast-notificacao.visivel {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.toast-notificacao.toast-erro {
+    border-left-color: var(--danger);
+}
+
+.toast-notificacao i {
+    font-size: 1.1rem;
+    color: var(--primary);
+}
+
+.toast-notificacao.toast-erro i {
+    color: var(--danger);
+}
+
+body.dark-theme .toast-notificacao {
+    border-color: #334155;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+}
