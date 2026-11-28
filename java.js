@@ -12,6 +12,7 @@ let contextoDashboardAtual = 'Locação'; // Alterna entre 'Locação' e 'Venda'
 // Nova Estrutura de Configurações Global
 let configGeral = {
     perfil: { nomeProfissional: '' },
+    ciclo: { diaInicio: 26, diaFim: 25 },
     locacao: { meta: 5000, comissao: 10, superComissao: 12 },
     venda: { meta: 1000000, comissao: 1.5, superComissao: 2 },
     agenda: { horaInicio: '08:00', horaFim: '18:00', duracao: '30', dias: [1,2,3,4,5,6] }
@@ -35,7 +36,6 @@ window.sanitizarTexto = sanitizarTexto;
 // Controlo de Calendário e UI
 let mesAtualCalendario = new Date().getMonth();
 let anoAtualCalendario = new Date().getFullYear();
-let chartChavesInstancia = null; 
 let chartAcompanhamentoInstancia = null;
 let chartBairrosInstancia = null;
 let alertasDisparados = JSON.parse(localStorage.getItem('locagenda_alertas')) || []; 
@@ -43,7 +43,9 @@ let limiteLista = 20;
 let diaSelecionadoCalendario = null;
 let filtroStatusAtual = 'todos'; 
 let filtroChaveAtual = 'todas';
-let fp, fpDashInicio, fpDashFim, fpExportInicio, fpExportFim; 
+let filtroDataInicioLista = '';
+let filtroDataFimLista = '';
+let fp, fpDashInicio, fpDashFim, fpExportInicio, fpExportFim, fpListaInicio, fpListaFim;
 
 // ==========================================
 // TEMA E INTERFACE
@@ -90,10 +92,17 @@ window.salvarConfiguracoesGlobais = function(evento) {
     
     const checkboxes = document.querySelectorAll('input[name="config-dia"]:checked');
     const diasSelecionados = Array.from(checkboxes).map(cb => parseInt(cb.value));
+
+    const diaIni = Math.min(31, Math.max(1, parseInt(document.getElementById('config-ciclo-inicio').value) || 26));
+    const diaFim = Math.min(31, Math.max(1, parseInt(document.getElementById('config-ciclo-fim').value) || 25));
     
     configGeral = {
         perfil: {
             nomeProfissional: document.getElementById('config-nome-profissional').value
+        },
+        ciclo: {
+            diaInicio: diaIni,
+            diaFim: diaFim
         },
         locacao: {
             meta: parseFloat(document.getElementById('config-meta-locacao').value) || 0,
@@ -116,13 +125,35 @@ window.salvarConfiguracoesGlobais = function(evento) {
     if (perfilRef) {
         window.dbUpdate(perfilRef, { configGeral: configGeral })
         .then(() => {
-            alert("Configurações salvas com sucesso!");
+            mostrarToast("Configurações salvas com sucesso!", "sucesso");
+            definirFiltroMesAtual();
             renderDashboard();
-        }).catch((e) => alert("Erro ao salvar: " + e.message));
+        }).catch((e) => mostrarToast("Erro ao salvar: " + e.message, "erro"));
     } else {
-        alert("Aguarde a conexão com o servidor para salvar.");
+        mostrarToast("Aguarde a conexão com o servidor para salvar.", "erro");
     }
 };
+
+function mostrarToast(mensagem, tipo = 'sucesso') {
+    const anterior = document.getElementById('locagenda-toast');
+    if (anterior) anterior.remove();
+
+    const toast = document.createElement('div');
+    toast.id = 'locagenda-toast';
+    toast.className = `toast-notificacao ${tipo === 'erro' ? 'toast-erro' : ''}`;
+    const icone = tipo === 'erro' ? 'fa-circle-exclamation' : 'fa-circle-check';
+    toast.innerHTML = `<i class="fa-solid ${icone}"></i><span>${sanitizarTexto(mensagem)}</span>`;
+
+    document.body.appendChild(toast);
+
+    requestAnimationFrame(() => toast.classList.add('visivel'));
+
+    setTimeout(() => {
+        toast.classList.remove('visivel');
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+window.mostrarToast = mostrarToast;
 
 window.copiarLinkPublico = function() {
     const campoLink = document.getElementById("config-link-publico");
@@ -314,6 +345,9 @@ function monitorarAutenticacao() {
                     
                     // Preenchimento do formulário de configurações
                     document.getElementById('config-nome-profissional').value = configGeral.perfil?.nomeProfissional || '';
+                    document.getElementById('config-ciclo-inicio').value = configGeral.ciclo?.diaInicio || 26;
+                    document.getElementById('config-ciclo-fim').value = configGeral.ciclo?.diaFim || 25;
+                    definirFiltroMesAtual();
                     document.getElementById('config-meta-locacao').value = configGeral.locacao?.meta || '';
                     document.getElementById('config-comissao-locacao').value = configGeral.locacao?.comissao || '';
                     document.getElementById('config-super-comissao-locacao').value = configGeral.locacao?.superComissao || '';
@@ -406,6 +440,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const expCfg = { dateFormat: "Y-m-d", altInput: true, altFormat: "d/m/Y", locale: "pt" };
         fpExportInicio = flatpickr("#export-data-inicio", expCfg);
         fpExportFim = flatpickr("#export-data-fim", expCfg);
+        fpListaInicio = flatpickr("#lista-data-inicio", expCfg);
+        fpListaFim = flatpickr("#lista-data-fim", expCfg);
     } catch(e) { console.error("Erro ao carregar o calendário:", e); }
 
     definirFiltroMesAtual(); 
@@ -421,16 +457,36 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 // LÓGICA DE DATAS E MENUS
 // ==========================================
-function definirFiltroMesAtual() {
+function calcularDatasCiclo() {
     const hoje = new Date();
+    const ano = hoje.getFullYear();
+    const mes = hoje.getMonth();
+    const diaInicio = configGeral.ciclo?.diaInicio || 26;
+    const diaFim = configGeral.ciclo?.diaFim || 25;
+
+    const criarDataSegura = (y, m, d) => {
+        const ultimoDiaDoMes = new Date(y, m + 1, 0).getDate();
+        return new Date(y, m, Math.min(d, ultimoDiaDoMes));
+    };
+
     let start, end;
-    if (hoje.getDate() >= 26) { 
-        start = new Date(hoje.getFullYear(), hoje.getMonth(), 26); 
-        end = new Date(hoje.getFullYear(), hoje.getMonth()+1, 25); 
-    } else { 
-        start = new Date(hoje.getFullYear(), hoje.getMonth()-1, 26); 
-        end = new Date(hoje.getFullYear(), hoje.getMonth(), 25); 
+    if (diaInicio <= diaFim) {
+        start = criarDataSegura(ano, mes, diaInicio);
+        end = criarDataSegura(ano, mes, diaFim);
+    } else {
+        if (hoje.getDate() >= diaInicio) {
+            start = criarDataSegura(ano, mes, diaInicio);
+            end = criarDataSegura(ano, mes + 1, diaFim);
+        } else {
+            start = criarDataSegura(ano, mes - 1, diaInicio);
+            end = criarDataSegura(ano, mes, diaFim);
+        }
     }
+    return { start, end };
+}
+
+function definirFiltroMesAtual() {
+    const { start, end } = calcularDatasCiclo();
     if(fpDashInicio) fpDashInicio.setDate(start);
     if(fpDashFim) fpDashFim.setDate(end);
 }
@@ -501,7 +557,7 @@ function prepararEdicao(id) {
     } else if (item.retiradaChave && document.querySelector(`input[name="form-chave"][value="${item.retiradaChave}"]`)) {
         document.querySelector(`input[name="form-chave"][value="${item.retiradaChave}"]`).checked = true;
     } else {
-        document.querySelector(`input[name="form-chave"][value="Locabens"]`).checked = true;
+        document.querySelector(`input[name="form-chave"][value="Imobiliária"]`).checked = true;
     }
     
     document.getElementById('form-title').innerText = 'Editar Visita';
@@ -657,16 +713,44 @@ window.confirmarExclusaoSolo = function() {
 // RENDERIZAÇÃO DA LISTA DE AGENDAMENTOS
 // ==========================================
 window.mudarFiltroStatus = function(btn, status) {
-    document.querySelectorAll('#filtros-status .pill-btn').forEach(e => e.classList.remove('active'));
-    btn.classList.add('active'); 
-    filtroStatusAtual = status; 
+    const botoes = document.querySelectorAll('#filtros-status .pill-btn');
+    botoes.forEach(e => e.classList.remove('active'));
+
+    if (filtroStatusAtual === status && status !== 'todos') {
+        filtroStatusAtual = 'todos';
+        botoes[0].classList.add('active');
+    } else {
+        filtroStatusAtual = status;
+        btn.classList.add('active');
+    }
     renderLista();
 };
 
 window.mudarFiltroChave = function(btn, chave) {
-    document.querySelectorAll('#filtros-chave .pill-btn').forEach(e => e.classList.remove('active'));
-    btn.classList.add('active'); 
-    filtroChaveAtual = chave; 
+    const botoes = document.querySelectorAll('#filtros-chave .pill-btn');
+    botoes.forEach(e => e.classList.remove('active'));
+
+    if (filtroChaveAtual === chave && chave !== 'todas') {
+        filtroChaveAtual = 'todas';
+        botoes[0].classList.add('active');
+    } else {
+        filtroChaveAtual = chave;
+        btn.classList.add('active');
+    }
+    renderLista();
+};
+
+window.aplicarFiltroDataLista = function() {
+    filtroDataInicioLista = document.getElementById('lista-data-inicio').value;
+    filtroDataFimLista = document.getElementById('lista-data-fim').value;
+    renderLista();
+};
+
+window.limparFiltroDataLista = function() {
+    filtroDataInicioLista = '';
+    filtroDataFimLista = '';
+    if (fpListaInicio) fpListaInicio.clear();
+    if (fpListaFim) fpListaFim.clear();
     renderLista();
 };
 
@@ -682,8 +766,19 @@ function renderLista() {
         const validaStatus = filtroStatusAtual === 'todos' ? true : (filtroStatusAtual === 'pendente' ? !item.resultado : item.resultado === filtroStatusAtual);
         const validaChave = filtroChaveAtual === 'todas' ? true : item.chave === filtroChaveAtual;
         const validaBusca = item.nome.toLowerCase().includes(buscaTexto) || (item.rua && item.rua.toLowerCase().includes(buscaTexto));
-        return validaStatus && validaChave && validaBusca;
-    }).sort((a,b) => new Date(a.horario) - new Date(b.horario));
+
+        let validaData = true;
+        if (filtroDataInicioLista || filtroDataFimLista) {
+            if (!item.horario) {
+                validaData = false;
+            } else {
+                const dataPura = item.horario.split('T')[0];
+                validaData = (!filtroDataInicioLista || dataPura >= filtroDataInicioLista) && (!filtroDataFimLista || dataPura <= filtroDataFimLista);
+            }
+        }
+
+        return validaStatus && validaChave && validaBusca && validaData;
+    }).sort((a,b) => new Date(b.horario) - new Date(a.horario));
 
     tbody.innerHTML = '';
     
@@ -858,7 +953,6 @@ function atualizarGraficosCorporativos(dadosGraficos) {
     const corGrelha = temaEscuroAtivo ? '#334155' : '#e2e8f0';
 
     let acompanhouSim = 0, acompanhouNao = 0;
-    let chavesLocabens = 0, chavesRedentora = 0;
     
     let bairrosEfetivados = {};
     let bairrosFrustrados = {};
@@ -868,9 +962,6 @@ function atualizarGraficosCorporativos(dadosGraficos) {
         if (visita.resultado === 'Efetivado') {
             if(visita.acompanhamento === 'Acompanhar') acompanhouSim++; 
             else if(visita.acompanhamento === 'Não Acompanhar') acompanhouNao++; 
-            
-            if(visita.chave === 'Locabens') chavesLocabens++;
-            else if (visita.chave === 'Redentora') chavesRedentora++;
         }
 
         if (visita.resultado === 'Efetivado' || visita.resultado === 'Frustrado') {
@@ -897,36 +988,15 @@ function atualizarGraficosCorporativos(dadosGraficos) {
     }
 
     // --- LÓGICA DE EXIBIÇÃO BITÊMICA DOS GRÁFICOS ---
-    const ctx1 = document.getElementById('chartChaves');
     const ctx2 = document.getElementById('chartAcompanhamento');
-    
-    // Captura as divs "cartão" que englobam os canvas
-    const cardChaves = ctx1 ? ctx1.closest('.stat-card') : null;
     const cardAcomp = ctx2 ? ctx2.closest('.stat-card') : null;
 
     if (contextoDashboardAtual === 'Venda') {
-        // Esconde os gráficos menores em Vendas
-        if (cardChaves) cardChaves.style.display = 'none';
         if (cardAcomp) cardAcomp.style.display = 'none';
     } else {
-        // Mostra os gráficos menores em Locação
-        if (cardChaves) cardChaves.style.display = 'flex';
         if (cardAcomp) cardAcomp.style.display = 'flex';
 
-        // 1. Renderiza Chaves (Rosca)
-        if (ctx1) {
-            if (chartChavesInstancia) chartChavesInstancia.destroy();
-            chartChavesInstancia = new Chart(ctx1.getContext('2d'), { 
-                type: 'doughnut', 
-                data: { 
-                    labels: [`Locabens (${chavesLocabens})`, `Redentora (${chavesRedentora})`], 
-                    datasets: [{ data: [chavesLocabens, chavesRedentora], backgroundColor: ['#3b82f6', '#a855f7'], borderWidth: 0 }] 
-                }, 
-                options: { plugins: { legend: { labels: { color: corTexto } } }, maintainAspectRatio: false } 
-            });
-        }
-
-        // 2. Renderiza Acompanhamento (Rosca)
+        // Renderiza Acompanhamento (Rosca)
         if (ctx2) {
             if (chartAcompanhamentoInstancia) chartAcompanhamentoInstancia.destroy();
             chartAcompanhamentoInstancia = new Chart(ctx2.getContext('2d'), { 
@@ -1151,19 +1221,10 @@ function mostrarVisitasDoDia(dString) {
 // EXPORTAÇÃO PDF & CSV (ATUALIZADO V2.0)
 // ==========================================
 window.exportarAgendamentos = function() {
-    const dataHj = new Date();
-    let inicioCiclo, fimCiclo;
+    const { start, end } = calcularDatasCiclo();
     
-    if (dataHj.getDate() >= 26) { 
-        inicioCiclo = new Date(dataHj.getFullYear(), dataHj.getMonth(), 26); 
-        fimCiclo = new Date(dataHj.getFullYear(), dataHj.getMonth()+1, 25); 
-    } else { 
-        inicioCiclo = new Date(dataHj.getFullYear(), dataHj.getMonth()-1, 26); 
-        fimCiclo = new Date(dataHj.getFullYear(), dataHj.getMonth(), 25); 
-    }
-    
-    if(fpExportInicio) fpExportInicio.setDate(inicioCiclo); 
-    if(fpExportFim) fpExportFim.setDate(fimCiclo);
+    if(fpExportInicio) fpExportInicio.setDate(start); 
+    if(fpExportFim) fpExportFim.setDate(end);
     
     document.getElementById('exportar-modal').classList.add('show');
 };
@@ -1283,8 +1344,9 @@ window.gerarPDF = function() {
 
         const taxaConversao = totalVisitas > 0 ? ((ef.length / totalVisitas) * 100).toFixed(1) : 0;
 
-        const locabens = listaDados.filter(v => v.chave === 'Locabens').length;
-        const redentora = listaDados.filter(v => v.chave === 'Redentora').length;
+        const chavesImob = listaDados.filter(v => v.chave === 'Imobiliária').length;
+        const chavesProp = listaDados.filter(v => v.chave === 'Proprietário').length;
+        const chavesPort = listaDados.filter(v => v.chave === 'Portaria').length;
         const acomp = listaDados.filter(v => v.acompanhamento === 'Acompanhar').length;
         const nAcomp = listaDados.filter(v => v.acompanhamento === 'Não Acompanhar').length;
 
@@ -1363,8 +1425,9 @@ window.gerarPDF = function() {
              startY: startY3,
              head: [["3. Detalhamento Operacional", "Quantidade"]],
              body: [
-                 ["Retirada de Chaves: Locabens", locabens],
-                 ["Retirada de Chaves: Redentora", redentora],
+                 ["Retirada de Chaves: Imobiliária", chavesImob],
+                 ["Retirada de Chaves: Proprietário", chavesProp],
+                 ["Retirada de Chaves: Portaria", chavesPort],
                  ["Visitas Acompanhadas pelo Corretor", acomp],
                  ["Clientes foram Sozinhos ao Imóvel", nAcomp]
              ],
