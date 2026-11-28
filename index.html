@@ -194,16 +194,12 @@
                         <h3 style="font-size: 1.2rem; color: var(--text-main); margin: 0;">Análise de Desempenho Operacional</h3>
                         <div class="info-tooltip-container">
                             <i class="fa-solid fa-circle-exclamation" style="color: var(--text-muted); font-size: 1.2rem; cursor: pointer;"></i>
-                            <div class="info-tooltip-text">Os dois gráficos abaixo exibem os dados referentes <strong>apenas às visitas Efetivadas</strong> no período e contexto selecionados.</div>
+                            <div class="info-tooltip-text">O gráfico abaixo exibe os dados referentes <strong>apenas às visitas Efetivadas</strong> no período e contexto selecionados.</div>
                         </div>
                     </div>
 
                     <div class="charts-grid-2col">
-                        <div class="stat-card" style="flex-direction: column; align-items: flex-start;">
-                            <h3 style="font-size: 1.1rem; margin-bottom: 16px; color: var(--text-main);">Distribuição de Chaves</h3>
-                            <div style="width: 100%; height: 220px;"><canvas id="chartChaves"></canvas></div>
-                        </div>
-                        <div class="stat-card" style="flex-direction: column; align-items: flex-start;">
+                        <div class="stat-card" style="flex-direction: column; align-items: flex-start; grid-column: 1 / -1;">
                             <h3 style="font-size: 1.1rem; margin-bottom: 16px; color: var(--text-main);">Desempenho: Acompanhamento</h3>
                             <div style="width: 100%; height: 220px;"><canvas id="chartAcompanhamento"></canvas></div>
                         </div>
@@ -242,9 +238,28 @@
                                 </div>
                                 <div class="filter-pills" id="filtros-chave" style="display: flex; gap: 8px;">
                                     <button class="pill-btn active" onclick="mudarFiltroChave(this, 'todas')">Todas as Chaves</button>
-                                    <button class="pill-btn" onclick="mudarFiltroChave(this, 'Locabens')">🔑 Locabens</button>
-                                    <button class="pill-btn" onclick="mudarFiltroChave(this, 'Redentora')">🔑 Redentora</button>
+                                    <button class="pill-btn" onclick="mudarFiltroChave(this, 'Imobiliária')">🔑 Imobiliária</button>
+                                    <button class="pill-btn" onclick="mudarFiltroChave(this, 'Proprietário')">🔑 Proprietário</button>
+                                    <button class="pill-btn" onclick="mudarFiltroChave(this, 'Portaria')">🔑 Portaria</button>
                                 </div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; width: 100%; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                            <div class="form-group" style="flex: 1; min-width: 150px; max-width: 220px;">
+                                <label>De (Data Inicial)</label>
+                                <input type="text" class="form-control" id="lista-data-inicio" placeholder="Selecione...">
+                            </div>
+                            <div class="form-group" style="flex: 1; min-width: 150px; max-width: 220px;">
+                                <label>Até (Data Final)</label>
+                                <input type="text" class="form-control" id="lista-data-fim" placeholder="Selecione...">
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" class="btn btn-primary" style="height: 42px;" onclick="aplicarFiltroDataLista()">
+                                    <i class="fa-solid fa-filter"></i> Filtrar
+                                </button>
+                                <button type="button" class="btn btn-outline" style="height: 42px;" onclick="limparFiltroDataLista()">
+                                    Limpar
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -382,8 +397,7 @@
                                 <div class="form-group" style="flex: 2;">
                                     <label>Local da Chave</label>
                                     <div style="margin-top: 8px; display: flex; gap: 15px; flex-wrap: wrap;">
-                                        <label><input type="radio" name="form-chave" value="Locabens" checked> Locabens</label>
-                                        <label><input type="radio" name="form-chave" value="Redentora"> Redentora</label>
+                                        <label><input type="radio" name="form-chave" value="Imobiliária" checked> Imobiliária</label>
                                         <label><input type="radio" name="form-chave" value="Proprietário"> Proprietário</label>
                                         <label><input type="radio" name="form-chave" value="Portaria"> Portaria</label>
                                     </div>
@@ -421,6 +435,19 @@
                                 <div class="form-group" style="margin-bottom: 24px;">
                                     <label>Nome Profissional (Para PDFs e Link Público)</label>
                                     <input type="text" id="config-nome-profissional" class="form-control" placeholder="Ex: Gabriel Ferreira">
+                                </div>
+
+                                <h3 style="font-size: 1.1rem; color: var(--text-main); margin-bottom: 16px; margin-top: 24px;"><i class="fa-solid fa-calendar-week" style="color: var(--info);"></i> Ciclo de Fechamento do Mês</h3>
+                                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">Defina o dia inicial e final do seu período mensal (Ex: dia 26 ao dia 25, ou dia 1 ao dia 31).</p>
+                                <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 24px;">
+                                    <div class="form-group" style="flex: 1; min-width: 150px;">
+                                        <label>Dia Inicial do Ciclo</label>
+                                        <input type="number" id="config-ciclo-inicio" class="form-control" min="1" max="31" value="26" required>
+                                    </div>
+                                    <div class="form-group" style="flex: 1; min-width: 150px;">
+                                        <label>Dia Final do Ciclo</label>
+                                        <input type="number" id="config-ciclo-fim" class="form-control" min="1" max="31" value="25" required>
+                                    </div>
                                 </div>
                             </div>
 
@@ -498,7 +525,7 @@
                             <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 24px 0;">
                             
                             <div style="display: flex; justify-content: flex-end;">
-                                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Guardar Todas as Configurações</button>
+                                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Salvar</button>
                             </div>
                         </form>
                     </div>
